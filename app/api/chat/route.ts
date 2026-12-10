@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { isMunaId, munaScenarios } from '@/src/content/muna-demo';
 
@@ -6,9 +7,16 @@ export const maxDuration = 15;
 const headers = { 'Cache-Control': 'no-store' };
 
 export async function POST(request: Request) {
-  // Never forward visitor messages from public or preview deployments.
-  if (process.env.NODE_ENV !== 'development' || process.env.MUNA_GROQ_TEST !== '1') {
-    return NextResponse.json({ error: 'test_disabled' }, { status: 404, headers });
+  // Public visitors can only use the fixed, offline examples. Model access needs a separate demo code.
+  const localTest = process.env.NODE_ENV === 'development' && process.env.MUNA_GROQ_TEST === '1';
+  const demoCode = process.env.MUNA_DEMO_CODE;
+  if (!localTest) {
+    if (!demoCode || demoCode.length < 24) return NextResponse.json({ error: 'test_disabled' }, { status: 404, headers });
+    const received = Buffer.from(request.headers.get('x-muna-demo-code') ?? '');
+    const expected = Buffer.from(demoCode);
+    if (request.headers.get('x-muna-adult') !== '1' || received.length !== expected.length || !timingSafeEqual(received, expected)) {
+      return NextResponse.json({ error: 'demo_unauthorized' }, { status: 401, headers });
+    }
   }
   const key = process.env.GROQ_API_KEY;
   if (!key) return NextResponse.json({ error: 'missing_key' }, { status: 503, headers });
@@ -17,6 +25,7 @@ export async function POST(request: Request) {
   if (!body || typeof body !== 'object' || !('scenario' in body) || !isMunaId(body.scenario) || Object.keys(body).some(k => k !== 'scenario' && k !== 'lang')) {
     return NextResponse.json({ error: 'invalid_request' }, { status: 400, headers });
   }
+  if ('lang' in body && body.lang !== 'kk' && body.lang !== 'ru') return NextResponse.json({ error: 'invalid_request' }, { status: 400, headers });
   const lang = 'lang' in body && body.lang === 'kk' ? 'kk' : 'ru';
   const example = munaScenarios[body.scenario];
   try {
@@ -24,9 +33,9 @@ export async function POST(request: Request) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({
-        model: 'qwen/qwen3.8-27b', max_completion_tokens: 240, temperature: 0.2,
+        model: 'openai/gpt-oss-20b', reasoning_effort: 'low', max_completion_tokens: 550, temperature: 0.25,
         messages: [
-          { role: 'system', content: `This is a fictional development test. Restate only the supplied example answer in ${lang === 'kk' ? 'Kazakh' : 'Russian'}. Do not make legal claims or add a law, link, or contact.` },
+          { role: 'system', content: `This is a demonstration using a fictional situation, not legal advice. Restate only the supplied example answer as 2 to 3 brief numbered steps in ${lang === 'kk' ? 'Kazakh' : 'Russian'}. Do not make legal claims or add a law, link, or contact.` },
           { role: 'user', content: `${example.question[lang]}\n\n${example.answer[lang]}` }
         ]
       }),
