@@ -1,0 +1,13 @@
+{
+  "name": "QORGAU — Қауіпсіз қоғам",
+  "short_name": "QORGAU",
+  "description": "Құқықтарыңызды біліңіз және көмек алыңыз",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f5f7",
+  "theme_color": "#f5f5f7",
+  "lang": "kk",
+  "orientation": "portrait",
+  "icons": [{ "src": "./icon.png", "sizes": "any", "type": "image/png", "purpose": "any maskable" }]
+}

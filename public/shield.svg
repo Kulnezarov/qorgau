@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 280" fill="none">
+ <defs>
+  <linearGradient id="metal" x1="27" y1="36" x2="229" y2="237" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset=".18" stop-color="#bfc4ca"/><stop offset=".34" stop-color="#f8fafc"/><stop offset=".55" stop-color="#9299a1"/><stop offset=".73" stop-color="#f9fafb"/><stop offset="1" stop-color="#8e949c"/></linearGradient>
+  <linearGradient id="glass" x1="70" y1="38" x2="203" y2="226" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" stop-opacity=".92"/><stop offset=".48" stop-color="#dce0e4" stop-opacity=".58"/><stop offset="1" stop-color="#939aa3" stop-opacity=".26"/></linearGradient>
+  <radialGradient id="glint" cx="0" cy="0" r="1" gradientTransform="matrix(0 60 -60 0 131 132)" gradientUnits="userSpaceOnUse"><stop stop-color="#fff"/><stop offset=".26" stop-color="#fff" stop-opacity=".94"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  <filter id="shadow" x="4" y="9" width="252" height="264" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse"><feGaussianBlur stdDeviation="7"/></filter>
+ </defs>
+ <ellipse cx="132" cy="249" fill="#717780" fill-opacity=".22" filter="url(#shadow)" rx="82" ry="9"/>
+ <path d="m130 16 98 38v68c0 67-38 108-98 145-60-37-98-78-98-145V54l98-38Z" fill="url(#glass)" stroke="url(#metal)" stroke-width="8" stroke-linejoin="round"/>
+ <path d="m130 31 82 32v58c0 55-30 91-82 125-52-34-82-70-82-125V63l82-32Z" stroke="#fff" stroke-opacity=".85" stroke-width="2"/>
+ <path d="m130 38 80 31v52c0 51-26 82-80 119V38Z" fill="url(#glass)" fill-opacity=".45"/>
+ <path d="m130 86 10 34 35 12-35 12-10 35-11-35-34-12 34-12 11-34Z" fill="url(#glint)" stroke="#fff" stroke-opacity=".7" stroke-width="2" stroke-linejoin="round"/>
+</svg>

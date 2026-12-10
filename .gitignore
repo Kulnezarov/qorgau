@@ -1,0 +1,16 @@
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+test-results/
+playwright-report/
+.DS_Store
+Thumbs.db
+.env*.local
+*.log
+
+# Local previews and browser diagnostics
+output/
+.playwright-cli/
+.dsh-write-test.txt
