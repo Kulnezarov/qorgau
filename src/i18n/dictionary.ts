@@ -59,7 +59,7 @@ export const dict = {
   'nav.home': { kk: 'Басты бет', ru: 'Главная' },
   'nav.rights': { kk: 'Құқық', ru: 'Права' },
   'article.topic': { kk: 'Құқықтық тақырып', ru: 'Правовая тема' },
-  'nav.ai': { kk: 'AI', ru: 'AI' },
+  'nav.ai': { kk: 'Көмекші', ru: 'Помощник' },
   'nav.education': { kk: 'Білім', ru: 'Обучение' },
   'nav.help': { kk: 'Көмек', ru: 'Помощь' },
 
