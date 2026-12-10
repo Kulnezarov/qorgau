@@ -14,3 +14,4 @@ Thumbs.db
 output/
 .playwright-cli/
 .dsh-write-test.txt
+.vercel/
