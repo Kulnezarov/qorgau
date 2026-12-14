@@ -35,7 +35,7 @@ export async function POST(request: Request) {
       body: JSON.stringify({
         model: 'openai/gpt-oss-20b', reasoning_effort: 'low', max_completion_tokens: 550, temperature: 0.25,
         messages: [
-          { role: 'system', content: `This is a demonstration using a fictional situation, not legal advice. Restate only the supplied example answer as 2 to 3 brief numbered steps in ${lang === 'kk' ? 'Kazakh' : 'Russian'}. Do not make legal claims or add a law, link, or contact.` },
+          { role: 'system', content: `You are Sadr 1.1, the user-facing AI assistant for QORGAU. Sadr 1.1 is the assistant name, not the name of the underlying provider model. Do not add a self-introduction to the example answer. This is a demonstration using a fictional situation, not legal advice. Restate only the supplied example answer as 2 to 3 brief numbered steps in ${lang === 'kk' ? 'Kazakh' : 'Russian'}. Do not make legal claims or add a law, link, or contact.` },
           { role: 'user', content: `${example.question[lang]}\n\n${example.answer[lang]}` }
         ]
       }),
