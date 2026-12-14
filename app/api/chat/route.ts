@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import { NextResponse } from 'next/server';
-import { isMunaId, munaIdentity, munaScenarios, type MunaId } from '@/src/content/muna-demo';
+import { isMunaFollowUp, isMunaId, munaFollowUps, munaIdentity, munaScenarios, type MunaTurn } from '@/src/content/muna-demo';
 
 export const runtime = 'nodejs';
 export const maxDuration = 15;
@@ -21,19 +21,21 @@ function limited() {
   return NextResponse.json({ error: 'rate_limit' }, { status: 429, headers: { ...headers, 'Retry-After': '60' } });
 }
 
-async function generateDemo(scenario: MunaId, lang: Language): Promise<Reply> {
+async function generateDemo({scenario,followUp}: MunaTurn, lang: Language): Promise<Reply> {
   if (++providerCalls > 12) throw new ProviderError('rate_limit', 429);
   const key = process.env.GROQ_API_KEY;
   if (!key) throw new ProviderError('missing_key', 503);
   const example = munaScenarios[scenario];
+  const follow = followUp ? munaFollowUps[followUp] : undefined;
+  const question = follow ? `Previous topic: ${example.question[lang]}\nFollow-up: ${follow[lang]}` : example.question[lang];
   const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
     body: JSON.stringify({
       model: 'openai/gpt-oss-20b', reasoning_effort: 'low', max_completion_tokens: 550, temperature: 0.25,
       messages: [
-        { role: 'system', content: `You are Sadr 1.1, the QORGAU assistant created on 08.12.2026. For an identity question, use this exact reply: "${munaIdentity.answer[lang]}". This is the assistant's identity, not the underlying provider model. Answer the educational question freshly in 2 to 4 brief practical steps in ${lang === 'kk' ? 'Kazakh' : 'Russian'}. This is general safety information, not legal advice. Do not infer a user's personal situation. Do not add laws, links, phone numbers, or factual legal claims. Never request personal information. If danger is immediate, advise seeking local emergency help when safe. Use these guidance points, not as ready-made wording: ${example.scope}` },
-        { role: 'user', content: `${example.question[lang]}` }
+        { role: 'system', content: `You are Sadr 1.1, the QORGAU assistant created on 08.12.2026. For an identity question, use this exact reply: "${munaIdentity.answer[lang]}". This is the assistant's identity, not the underlying provider model. Answer the educational question freshly in 2 to 4 brief practical steps in ${lang === 'kk' ? 'Kazakh' : 'Russian'}. This is general safety information, not legal advice. Do not infer a user's personal situation. Do not add laws, links, phone numbers, or factual legal claims. Never request personal information. If danger is immediate, advise seeking local emergency help when safe. Use these guidance points, not as ready-made wording: ${example.scope}${follow ? ` Follow-up focus: ${follow.scope}` : ""}` },
+        { role: 'user', content: question }
       ]
     }),
     signal: AbortSignal.timeout(10000)
@@ -52,10 +54,13 @@ export async function POST(request: Request) {
 
   let body: unknown;
   try { body = await request.json(); } catch { return NextResponse.json({ error: 'invalid_request' }, { status: 400, headers }); }
-  if (!body || typeof body !== 'object' || !('scenario' in body) || !isMunaId(body.scenario) || Object.keys(body).some(k => k !== 'scenario' && k !== 'lang')) {
+  if (!body || typeof body !== 'object' || !('scenario' in body) || !isMunaId(body.scenario) || Object.keys(body).some(k => k !== 'scenario' && k !== 'lang' && k !== 'followUp')) {
     return NextResponse.json({ error: 'invalid_request' }, { status: 400, headers });
   }
   if ('lang' in body && body.lang !== 'kk' && body.lang !== 'ru') return NextResponse.json({ error: 'invalid_request' }, { status: 400, headers });
+
+  if ('followUp' in body && !isMunaFollowUp(body.followUp)) return NextResponse.json({ error: 'invalid_request' }, { status: 400, headers });
+  const followUp = 'followUp' in body && isMunaFollowUp(body.followUp) ? body.followUp : undefined;
 
   const now = Date.now();
   if (now - windowStart >= minute) {
@@ -73,7 +78,7 @@ export async function POST(request: Request) {
   if (!process.env.GROQ_API_KEY) return NextResponse.json({ error: 'missing_key' }, { status: 503, headers });
   const lang = 'lang' in body && body.lang === 'kk' ? 'kk' : 'ru';
   try {
-    return NextResponse.json(await generateDemo(body.scenario, lang), { headers });
+    return NextResponse.json(await generateDemo({scenario:body.scenario,followUp}, lang), { headers });
   } catch (error) {
     if (error instanceof ProviderError && error.status === 429) return limited();
     if (error instanceof ProviderError) return NextResponse.json({ error: error.code }, { status: error.status, headers });

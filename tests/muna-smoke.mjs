@@ -36,7 +36,9 @@ globalThis.fetch = async (url, init) => {
   const payload = JSON.parse(init.body);
   assert.equal(payload.model, 'openai/gpt-oss-20b');
   assert.match(payload.messages[0].content, /Sadr 1\.1.*08\.12\.2026/);
-  assert.equal(payload.messages[1].content, demo.munaScenarios.school.question.kk);
+  const direct = demo.munaScenarios.school.question.kk;
+  const follow = 'Previous topic: '+direct+'\nFollow-up: '+demo.munaFollowUps.online.kk;
+  assert.equal(payload.messages[1].content, requests===1 ? follow : direct);
   return Response.json({choices: [{message: {content: 'Жауап үлгісі '+requests}}]});
 };
 process.env.GROQ_API_KEY = 'fixture-not-a-real-key';
@@ -52,7 +54,7 @@ process.env.MUNA_GROQ_TEST = '1';
 assert.equal((await call({scenario:'school', messages:['do not send']})).status, 400);
 assert.equal((await call({scenario:'__proto__'})).status, 400);
 assert.equal(requests, 0);
-const response = await call({scenario:'school',lang:'kk'});
+const response = await call({scenario:'school',lang:'kk',followUp:'online'});
 assert.equal(response.status, 200);
 assert.deepEqual(await response.json(), {text:'Жауап үлгісі 1',provider:'groq'});
 assert.equal(requests, 1);
@@ -66,6 +68,7 @@ process.env.VERCEL_ENV='production';
 assert.equal((await call({scenario:'school',lang:'kk'})).status,401);
 assert.equal((await call({scenario:'school',lang:'kk',text:'not allowed'},adult)).status,400);
 assert.equal((await call({scenario:'school',lang:['kk']},adult)).status,400);
+assert.equal((await call({scenario:'school',lang:'kk',followUp:'private address'},adult)).status,400);
 assert.equal(requests,1);
 
 for (let i=0;i<6;i++) {
@@ -90,4 +93,10 @@ for(const q of ['Кто ты?', '  какая у тебя модель? ', 'Се
 assert.equal(demo.isMunaIdentityQuestion('Кто ты? Мой адрес: example'),false);
 assert.equal(demo.findMunaSuggestion(demo.munaScenarios.family.question.ru),'family');
 assert.equal(demo.findMunaSuggestion('мой телефон 5551234567'),undefined);
+assert.deepEqual(demo.routeMunaQuestion('Что делать, если меня буллят?'),{scenario:'school'});
+assert.deepEqual(demo.routeMunaQuestion('А если это в чате?','school'),{scenario:'school',followUp:'online'});
+assert.deepEqual(demo.routeMunaQuestion('Ал бұл интернетте болса ше?','school'),{scenario:'school',followUp:'online'});
+assert.deepEqual(demo.routeMunaQuestion('А кому обратиться?','stalking'),{scenario:'stalking',followUp:'help'});
+assert.equal(demo.routeMunaQuestion('Просто расскажи анекдот','school'),undefined);
+assert.deepEqual(demo.routeMunaQuestion('Как защитить личные данные?','school'),{scenario:'privacy'});
 console.log('PASS: age gate, allowlist, fresh generation, throttling and bilingual typed identity; no arbitrary question sent');

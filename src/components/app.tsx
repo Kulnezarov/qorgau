@@ -14,7 +14,7 @@ import { safeFamily } from '@/src/content/directions/safe-family';
 import { stopStalking } from '@/src/content/directions/stop-stalking';
 import { knowYourRights } from '@/src/content/directions/know-your-rights';
 import { helpServices } from '@/src/content/help';
-import { findMunaSuggestion, isMunaIdentityQuestion, munaIdentity, munaIds, munaScenarios, type MunaId } from '@/src/content/muna-demo';
+import { isMunaIdentityQuestion, munaIdentity, munaIds, munaScenarios, routeMunaQuestion, type MunaId, type MunaTurn } from '@/src/content/muna-demo';
 import { lessons } from '@/src/content/lessons';
 import { scenarios } from '@/src/content/simulator';
 import { SOURCES } from '@/src/content/sources';
@@ -131,7 +131,8 @@ function AiScreen({go}:{go:(s:Screen)=>void}) {
  const [messages,setMessages]=useState<AiMessage[]>([]);
  const [offset,setOffset]=useState(0);
  const [confirmedAdult,setConfirmedAdult]=useState(false);
- const [pendingAdult,setPendingAdult]=useState<MunaId|null>(null);
+ const [pendingAdult,setPendingAdult]=useState<{turn:MunaTurn;question:string}|null>(null);
+ const [previousTopic,setPreviousTopic]=useState<MunaId>();
  const [busy,setBusy]=useState(false);
  const requestRef=useRef<AbortController|null>(null);
  const threadRef=useRef<HTMLDivElement|null>(null);
@@ -144,7 +145,7 @@ function AiScreen({go}:{go:(s:Screen)=>void}) {
    setMessages(m=>[...m,{id,q:question,a:answer,state:'done'}]);
  }
 
- async function generate(id:MunaId) {
+ async function generate(turn:MunaTurn,question:string) {
    if(requestRef.current) return;
    const controller=new AbortController();
    requestRef.current=controller;
@@ -152,17 +153,19 @@ function AiScreen({go}:{go:(s:Screen)=>void}) {
    const msgId=++serial.current;
    setPendingAdult(null);
    setBusy(true);
-   setMessages(m=>[...m,{id:msgId,q:munaScenarios[id].question[lang],a:'',state:'loading'}]);
+   setMessages(m=>[...m,{id:msgId,q:question,a:'',state:'loading'}]);
    function finish(a:string,state:'done'|'error') {
      setMessages(m=>m.map(x=>x.id===msgId?{...x,a,state}:x));
    }
    try {
      const response=await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH??''}/api/chat/`,{
        method:'POST',headers:{'Content-Type':'application/json','X-Muna-Adult':'1'},
-       body:JSON.stringify({scenario:id,lang}),signal:controller.signal
+       body:JSON.stringify({...turn,lang}),signal:controller.signal
      });
      const data=await response.json();
-     if(response.ok&&data.provider==='groq'&&typeof data.text==='string'&&data.text.trim()) finish(data.text,'done');
+     if(response.ok&&data.provider==='groq'&&typeof data.text==='string'&&data.text.trim()) {
+       if(requestRef.current===controller){ setPreviousTopic(turn.scenario); finish(data.text,'done'); }
+     }
      else if(response.status===429) finish(kk?'Сұрау шегіне жеттіңіз. Бір минуттан кейін қайталап көріңіз.':'Лимит запросов исчерпан. Попробуйте через минуту.','error');
      else finish(kk?'Жауап алынбады. Кейін қайталап көріңіз.':'Не удалось получить ответ. Попробуйте позже.','error');
    } catch {
@@ -173,10 +176,10 @@ function AiScreen({go}:{go:(s:Screen)=>void}) {
    }
  }
 
- function choose(id:MunaId) {
+ function choose(turn:MunaTurn,question:string) {
    if(busy)return;
-   if(confirmedAdult) void generate(id);
-   else setPendingAdult(id);
+   if(confirmedAdult) void generate(turn,question);
+   else setPendingAdult({turn,question});
  }
 
  function submit(question:string) {
@@ -185,16 +188,16 @@ function AiScreen({go}:{go:(s:Screen)=>void}) {
    setInput('');
    setPendingAdult(null);
    if(isMunaIdentityQuestion(value)) { addLocal(value,munaIdentity.answer[lang]); return; }
-   const id=findMunaSuggestion(value);
-   if(id) { choose(id); return; }
+   const turn=routeMunaQuestion(value,previousTopic);
+   if(turn) { choose(turn,value); return; }
    addLocal(value,kk
-     ? 'Бұл чат әзірге дайын сұрақтарға ғана жауап береді. Төменнен тақырыпты таңдаңыз. Жеке деректеріңізді жазбаңыз.'
-     : 'Пока чат отвечает только на готовые вопросы по темам ниже. Не пишите личные данные.');
+     ? 'Сұрақтың тақырыбын анықтай алмадым. Буллинг, сталкинг, отбасы қауіпсіздігі немесе құқықтар туралы сұраңыз. Жеке деректерді жазбаңыз.'
+     : 'Я не распознал тему. Спросите о травле, преследовании, безопасности в семье или правах. Не пишите личные данные.');
  }
 
  return <div className="chat-layout">
    <div className="chat-topline"><span>Sadr 1.1</span>
-     {messages.length>0&&<button type="button" onClick={()=>{requestRef.current?.abort();requestRef.current=null;setBusy(false);setPendingAdult(null);setMessages([]);}}>{t('ai.clear')}</button>}
+     {messages.length>0&&<button type="button" onClick={()=>{requestRef.current?.abort();requestRef.current=null;setBusy(false);setPendingAdult(null);setMessages([]);setPreviousTopic(undefined);}}>{t('ai.clear')}</button>}
    </div>
    <div className="chat-thread" ref={threadRef} role="log" aria-live="polite" aria-label="Sadr 1.1">
      {messages.map(message=><div className="message-pair" key={message.id}>
@@ -206,15 +209,15 @@ function AiScreen({go}:{go:(s:Screen)=>void}) {
    <div className="chat-input-area">
      <div className="chat-suggestions">
        {pendingAdult ? <div className="assistant-message">
-         <p><b>{munaScenarios[pendingAdult].question[lang]}</b></p>
-         <p>{kk?'Groq арқылы жауап алу 18 жастан бастап қолжетімді. Groq-қа тек осы дайын сұрақ жіберіледі.':'Ответы через Groq доступны с 18 лет. Сервис получит только этот готовый вопрос.'}</p>
-         <button type="button" className="btn btn-primary" onClick={()=>{setConfirmedAdult(true);void generate(pendingAdult)}}>{kk?'18 жастамын, жауап алу':'Мне есть 18 лет, получить ответ'}</button>
+         <p><b>{pendingAdult.question}</b></p>
+         <p>{kk?'Groq арқылы жауап алу 18 жастан бастап қолжетімді. Groq-қа тек сұрақтың тақырыбы жіберіледі, сіздің мәтініңіз жіберілмейді.':'Ответы через Groq доступны с 18 лет. В Groq уйдёт только общая формулировка по теме, не ваш текст.'}</p>
+         <button type="button" className="btn btn-primary" onClick={()=>{setConfirmedAdult(true);void generate(pendingAdult.turn,pendingAdult.question)}}>{kk?'18 жастамын, жауап алу':'Мне есть 18 лет, получить ответ'}</button>
          <button type="button" className="btn btn-secondary" onClick={()=>setPendingAdult(null)}>{kk?'Бас тарту':'Отмена'}</button>
        </div> : <>
          <div className="suggestion-header"><span>{kk?'Сұрақ қойып көріңіз':'Попробуйте спросить'}</span>
            <button type="button" disabled={busy} onClick={()=>setOffset(o=>(o+3)%munaIds.length)}>{kk?'Басқалары':'Другие'}</button>
          </div>
-         <div className="suggestion-list">{munaIds.slice(offset,offset+3).map(id=><button type="button" key={id} disabled={busy} onClick={()=>choose(id)}>{munaScenarios[id].question[lang]}<ArrowRight size={15}/></button>)}</div>
+         <div className="suggestion-list">{munaIds.slice(offset,offset+3).map(id=><button type="button" key={id} disabled={busy} onClick={()=>choose({scenario:id},munaScenarios[id].question[lang])}>{munaScenarios[id].question[lang]}<ArrowRight size={15}/></button>)}</div>
        </>}
      </div>
      <form className="chat-composer" onSubmit={e=>{e.preventDefault();submit(input)}}>
