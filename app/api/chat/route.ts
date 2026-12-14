@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
 import { NextResponse } from 'next/server';
-import { isMunaFollowUp, isMunaId, munaFollowUps, munaIdentity, munaScenarios, type MunaTurn } from '@/src/content/muna-demo';
+import { isMunaFollowUp, isMunaId, munaFollowUps, munaScenarios, type MunaTurn } from '@/src/content/muna-demo';
 
 export const runtime = 'nodejs';
 export const maxDuration = 15;
@@ -34,7 +34,7 @@ async function generateDemo({scenario,followUp}: MunaTurn, lang: Language): Prom
     body: JSON.stringify({
       model: 'openai/gpt-oss-20b', reasoning_effort: 'low', max_completion_tokens: 550, temperature: 0.25,
       messages: [
-        { role: 'system', content: `You are Sadr 1.1, the QORGAU assistant created on 08.12.2026. For an identity question, use this exact reply: "${munaIdentity.answer[lang]}". This is the assistant's identity, not the underlying provider model. Answer the educational question freshly in 2 to 4 brief practical steps in ${lang === 'kk' ? 'Kazakh' : 'Russian'}. This is general safety information, not legal advice. Do not infer a user's personal situation. Do not add laws, links, phone numbers, or factual legal claims. Never request personal information. If danger is immediate, advise seeking local emergency help when safe. Use these guidance points, not as ready-made wording: ${example.scope}${follow ? ` Follow-up focus: ${follow.scope}` : ""}` },
+        { role: 'system', content: `You are Sadr 1.1, the QORGAU assistant created on 08.12.2026. The QORGAU application handles identity questions separately. For this educational request do not introduce yourself, mention your name, creator or creation date, or add a greeting. Begin directly with the practical answer. Answer the educational question freshly in 2 to 4 brief practical steps in ${lang === 'kk' ? 'Kazakh' : 'Russian'}. This is general safety information, not legal advice. Do not infer a user's personal situation. Do not add laws, links, phone numbers, or factual legal claims. Never request personal information. If danger is immediate, advise seeking local emergency help when safe. Use these guidance points, not as ready-made wording: ${example.scope}${follow ? ` Follow-up focus: ${follow.scope}` : ""}` },
         { role: 'user', content: question }
       ]
     }),

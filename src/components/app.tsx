@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import ReactMarkdown from 'react-markdown';
 import {
   ArrowDownLeft, ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, CircleHelp,
   Clock3, Copy, ExternalLink, FileText, HeartHandshake, Home, Languages, LockKeyhole,
@@ -81,7 +82,7 @@ function AppFrame({ children }: { children: ReactNode }) {
       {(screen === 'about' || screen === 'privacy') && <InfoScreen kind={screen} go={() => changeScreen('settings')}/>}
       {children}
     </main>
-    <main id={screen==='ai'?"main-content":undefined} hidden={screen!=='ai'} className="screen content-pad screen-ai"><AiScreen go={changeScreen}/></main>
+    <main id={screen==='ai'?"main-content":undefined} hidden={screen!=='ai'} className="screen content-pad screen-ai"><AiScreen /></main>
     {screen !== 'lesson' && screen !== 'simulator' && screen !== 'direction' && screen !== 'statement' && screen !== 'signal' && screen !== 'settings' && screen !== 'about' && screen !== 'privacy' && <nav className="tabbar" aria-label={lang === 'kk' ? 'Негізгі навигация' : 'Основная навигация'}><div className="tabbar-inner">{(['home','education','rights','help','ai'] as Tab[]).map((id) => { const Icon = tabIcons[id]; return <button key={id} className={'tab-item'+(tab===id?' active':'')} data-active={tab===id} onClick={() => changeScreen(id)} aria-current={tab===id?'page':undefined}><Icon size={id==='ai'?20:19} strokeWidth={tab===id?2.2:1.8}/><span>{t(`nav.${id}` as Parameters<typeof t>[0])}</span></button>;})}</div></nav>}
     {toast && <div className="toast" role="status"><Check size={16}/>{toast}</div>}
   </div></div>;
@@ -124,7 +125,7 @@ function SignalScreen({go,back}:{go:(s:Screen)=>void;back:()=>void}) {const{t,tl
 
 type AiMessage = { id: number; q: string; a: string; state: 'loading' | 'done' | 'error' };
 
-function AiScreen({go}:{go:(s:Screen)=>void}) {
+function AiScreen() {
  const {lang,t}=useI18n();
  const kk=lang==='kk';
  const [input,setInput]=useState('');
@@ -166,8 +167,12 @@ function AiScreen({go}:{go:(s:Screen)=>void}) {
      if(response.ok&&data.provider==='groq'&&typeof data.text==='string'&&data.text.trim()) {
        if(requestRef.current===controller){ setPreviousTopic(turn.scenario); finish(data.text,'done'); }
      }
+     else if(response.status===401) {
+       setConfirmedAdult(false);
+       finish(kk?'Жауап алу үшін 18 жаста екеніңізді растаңыз да, сұрақты қайта жіберіңіз.':'Подтвердите, что вам есть 18 лет, и отправьте вопрос снова.','error');
+     }
      else if(response.status===429) finish(kk?'Сұрау шегіне жеттіңіз. Бір минуттан кейін қайталап көріңіз.':'Лимит запросов исчерпан. Попробуйте через минуту.','error');
-     else finish(kk?'Жауап алынбады. Кейін қайталап көріңіз.':'Не удалось получить ответ. Попробуйте позже.','error');
+     else finish(kk?'ИИ сервисі қазір жауап бермеді. Кейін қайталап көріңіз.':'Сервис ИИ не ответил. Попробуйте ещё раз чуть позже.','error');
    } catch {
      if(requestRef.current===controller) finish(kk?'Жауап алынбады. Кейін қайталап көріңіз.':'Не удалось получить ответ. Попробуйте позже.','error');
    } finally {
@@ -191,8 +196,8 @@ function AiScreen({go}:{go:(s:Screen)=>void}) {
    const turn=routeMunaQuestion(value,previousTopic);
    if(turn) { choose(turn,value); return; }
    addLocal(value,kk
-     ? 'Сұрақтың тақырыбын анықтай алмадым. Буллинг, сталкинг, отбасы қауіпсіздігі немесе құқықтар туралы сұраңыз. Жеке деректерді жазбаңыз.'
-     : 'Я не распознал тему. Спросите о травле, преследовании, безопасности в семье или правах. Не пишите личные данные.');
+     ? 'Сұрақтың тақырыбын анықтай алмадым. Мысалы, «Кибербуллинг болса не істеу керек?» деп сұрап көріңіз.'
+     : 'Я не распознал тему. Попробуйте уточнить: например, «Что делать, если меня травят в чате?»');
  }
 
  return <div className="chat-layout">
@@ -202,12 +207,13 @@ function AiScreen({go}:{go:(s:Screen)=>void}) {
    <div className="chat-thread" ref={threadRef} role="log" aria-live="polite" aria-label="Sadr 1.1">
      {messages.map(message=><div className="message-pair" key={message.id}>
        <div className="user-message">{message.q}</div>
-       <div className="assistant-message" style={{whiteSpace:'pre-line'}}>{message.state==='loading'
-         ? (kk?'Жауап дайындап жатыр…':'Готовлю ответ…') : message.a}</div>
+       <div className="assistant-message">{message.state==='loading'
+         ? (kk?'Жауап дайындап жатыр…':'Готовлю ответ…')
+         : <div className="assistant-markdown"><ReactMarkdown skipHtml allowedElements={['p','ol','ul','li','strong','em','br','blockquote']} unwrapDisallowed>{message.a}</ReactMarkdown></div>}</div>
      </div>)}
    </div>
    <div className="chat-input-area">
-     <div className="chat-suggestions">
+     {(pendingAdult||messages.length===0)&&<div className="chat-suggestions">
        {pendingAdult ? <div className="assistant-message">
          <p><b>{pendingAdult.question}</b></p>
          <p>{kk?'Groq арқылы жауап алу 18 жастан бастап қолжетімді. Groq-қа тек сұрақтың тақырыбы жіберіледі, сіздің мәтініңіз жіберілмейді.':'Ответы через Groq доступны с 18 лет. В Groq уйдёт только общая формулировка по теме, не ваш текст.'}</p>
@@ -219,13 +225,13 @@ function AiScreen({go}:{go:(s:Screen)=>void}) {
          </div>
          <div className="suggestion-list">{munaIds.slice(offset,offset+3).map(id=><button type="button" key={id} disabled={busy} onClick={()=>choose({scenario:id},munaScenarios[id].question[lang])}>{munaScenarios[id].question[lang]}<ArrowRight size={15}/></button>)}</div>
        </>}
-     </div>
+     </div>}
      <form className="chat-composer" onSubmit={e=>{e.preventDefault();submit(input)}}>
        <label className="sr-only" htmlFor="ai-question">{t('ai.inputPlaceholder')}</label>
        <textarea id="ai-question" value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit();}}} placeholder={t('ai.inputPlaceholder')} autoComplete="off" rows={1} maxLength={300}/>
        <button className="send-button" type="submit" disabled={!input.trim()||busy} aria-label={t('ai.send')}><Send size={18}/></button>
      </form>
-     <div className="composer-footer">{kk?'Жеке мәліметтерді жазбаңыз. Бұл құқықтық кеңес емес.':'Не пишите личные данные. Это не юридическая консультация.'} <button className="text-link" type="button" onClick={()=>go('help')}>{kk?'Ресми көмек':'Официальная помощь'}</button></div>
+     <div className="composer-footer">{kk?'Жауапты жасанды интеллект береді. Ол адвокатты алмастырмайды.':'Отвечает искусственный интеллект, а не адвокат.'}</div>
    </div>
  </div>;
 }
