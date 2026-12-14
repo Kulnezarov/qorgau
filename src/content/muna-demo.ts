@@ -17,3 +17,11 @@ export type MunaId = (typeof munaIds)[number];
 export function isMunaId(value: unknown): value is MunaId {
   return typeof value === 'string' && munaIds.some(id => id === value);
 }
+
+export const munaIdentity = {
+  question: { ru: 'Какая у тебя модель?', kk: 'Моделің қандай?' },
+  answer: {
+    ru: 'Моя модель в QORGAU — Sadr 1.1. Меня создали 08.12.2026.',
+    kk: 'QORGAU-дағы моделім — Sadr 1.1. Мені 08.12.2026 күні жасады.'
+  }
+};

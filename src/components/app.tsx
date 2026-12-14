@@ -14,7 +14,7 @@ import { safeFamily } from '@/src/content/directions/safe-family';
 import { stopStalking } from '@/src/content/directions/stop-stalking';
 import { knowYourRights } from '@/src/content/directions/know-your-rights';
 import { helpServices } from '@/src/content/help';
-import { munaIds, munaScenarios, type MunaId } from '@/src/content/muna-demo';
+import { munaIdentity, munaIds, munaScenarios, type MunaId } from '@/src/content/muna-demo';
 import { lessons } from '@/src/content/lessons';
 import { scenarios } from '@/src/content/simulator';
 import { SOURCES } from '@/src/content/sources';
@@ -124,31 +124,31 @@ function SignalScreen({go,back}:{go:(s:Screen)=>void;back:()=>void}) {const{t,tl
 
 function AiScreen() {
  const {lang,t}=useI18n();
- const [choice,setChoice]=useState<MunaId|null>(null);
+ const [choice,setChoice]=useState<MunaId|'identity'|null>(null);
  const [showLive,setShowLive]=useState(false);
- const [demoCode,setDemoCode]=useState('');
  const [confirmedAdult,setConfirmedAdult]=useState(false);
  const [result,setResult]=useState<{id:MunaId; language:string; text:string}|null>(null);
  const [pending,setPending]=useState(false);
- const [error,setError]=useState<'code'|'limit'|'other'|null>(null);
+ const [error,setError]=useState<'limit'|'other'|null>(null);
  const kk=lang==='kk';
+ const selected = choice === 'identity' ? munaIdentity : choice ? munaScenarios[choice] : null;
  const liveResult=showLive && confirmedAdult && result?.id===choice && result?.language===lang ? result.text : null;
 
  async function selectScenario(id:MunaId) {
    setChoice(id);
    setResult(null);
    setError(null);
-   if (!showLive || !confirmedAdult || !demoCode.trim()) return;
+   if (!showLive || !confirmedAdult) return;
    setPending(true);
    try {
      const response = await fetch('/api/chat', {
        method:'POST',
-       headers:{'Content-Type':'application/json','X-Muna-Demo-Code':demoCode.trim(),'X-Muna-Adult':'1'},
+       headers:{'Content-Type':'application/json','X-Muna-Adult':'1'},
        body:JSON.stringify({scenario:id,lang}),
        signal:AbortSignal.timeout(16000)
      });
      if (!response.ok) {
-       setError(response.status===401?'code':response.status===429?'limit':'other');
+       setError(response.status===429?'limit':'other');
        return;
      }
      const data=await response.json();
@@ -159,24 +159,23 @@ function AiScreen() {
  }
 
  return <div className="chat-layout">
-   <div className="chat-topline"><span>MUNA · {liveResult?(kk?'ИИ жасаған жауап':'Ответ сгенерирован ИИ'):(kk?'Демо':'Демо')}</span></div>
+   <div className="chat-topline"><span>Sadr 1.1 · {liveResult?(kk?'ИИ жасаған жауап':'Ответ сгенерирован ИИ'):(kk?'Демо':'Демо')}</span></div>
    <div className="chat-thread" aria-live="polite">
-     {choice&&<div className="message-pair"><div className="user-message">{munaScenarios[choice].question[lang]}</div>
+     {selected&&<div className="message-pair"><div className="user-message">{selected.question[lang]}</div>
        {pending ? <div className="assistant-message">{kk?'ИИ жауап дайындап жатыр…':'ИИ готовит ответ…'}</div>
        : liveResult ? <div className="assistant-message" style={{whiteSpace:'pre-line'}}>{liveResult}</div>
-       : (error ? <div className="assistant-message">{error==='code'?(kk?'Демо-кодты тексеріңіз.':'Проверьте демо-код.'):error==='limit'?(kk?'ИИ сұрау шегіне жетті. Кейін қайталаңыз.':'Достигнут лимит запросов к ИИ. Попробуйте позже.'):(kk?'ИИ жауабы қазір қолжетімсіз.':'Живая генерация сейчас недоступна.')}</div>
-       : <div className="assistant-message">{munaScenarios[choice].answer[lang]}</div>)}
+       : (error ? <div className="assistant-message">{error==='limit'?(kk?'ИИ сұрау шегіне жетті. Кейін қайталаңыз.':'Достигнут лимит запросов к ИИ. Попробуйте позже.'):(kk?'ИИ жауабы қазір қолжетімсіз.':'Живая генерация сейчас недоступна.')}</div>
+       : <div className="assistant-message">{selected.answer[lang]}</div>)}
      </div>}
    </div>
    <div className="chat-input-area">
-     <details open={showLive} onToggle={e=>{const open=e.currentTarget.open;setShowLive(open);if(!open){setDemoCode('');setConfirmedAdult(false);setChoice(null);setResult(null);setError(null);}}}>
+     <details open={showLive} onToggle={e=>{const open=e.currentTarget.open;setShowLive(open);if(!open){setConfirmedAdult(false);setChoice(null);setResult(null);setError(null);}}}>
        <summary>{kk?'ИИ-ді тікелей көрсету (18+)':'Живая демонстрация ИИ (18+)'}</summary>
        <p>{kk?'Groq-қа тек таңдалған ойдан шығарылған мысал жіберіледі.':'В Groq отправляется только выбранный вымышленный пример.'}</p>
        <label><input type="checkbox" checked={confirmedAdult} disabled={pending} onChange={e=>setConfirmedAdult(e.target.checked)}/> {kk?'Мен 18 жасқа толдым':'Мне есть 18 лет'}</label>
-       {confirmedAdult&&<div><label>{kk?'Демо-код':'Демо-код'} <input type="password" autoComplete="off" value={demoCode} disabled={pending} maxLength={128} onChange={e=>setDemoCode(e.target.value)}/></label></div>}
      </details>
-     <div className="chat-suggestions"><div className="suggestion-header"><span>{kk?'Ойдан шығарылған мысалдар':'Вымышленные примеры'}</span></div>
-       <div className="suggestion-list">{munaIds.map(id=><button type="button" key={id} aria-pressed={choice===id} disabled={pending||(showLive&&(!confirmedAdult||!demoCode.trim()))} onClick={()=>void selectScenario(id)}>{munaScenarios[id].question[lang]}<ArrowRight size={15}/></button>)}</div>
+     <div className="chat-suggestions"><div className="suggestion-list"><button type="button" aria-pressed={choice==='identity'} disabled={pending} onClick={()=>{setChoice('identity');setResult(null);setError(null);}}>{munaIdentity.question[lang]}<ArrowRight size={15}/></button></div><div className="suggestion-header"><span>{kk?'Ойдан шығарылған мысалдар':'Вымышленные примеры'}</span></div>
+       <div className="suggestion-list">{munaIds.map(id=><button type="button" key={id} aria-pressed={choice===id} disabled={pending||(showLive&&!confirmedAdult)} onClick={()=>void selectScenario(id)}>{munaScenarios[id].question[lang]}<ArrowRight size={15}/></button>)}</div>
      </div>
      <div className="composer-footer">{kk?'Бұл құқықтық кеңес емес.':'Это не юридическая консультация.'} {t('help.note')}</div>
    </div>
