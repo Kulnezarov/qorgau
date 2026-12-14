@@ -208,10 +208,10 @@ function AiScreen() {
  }
 
  return <div className="chat-layout">
-   <div className="chat-topline"><span>Sadr 1.1</span>
+   <div className="chat-topline"><span>Muna 1.2</span>
      {messages.length>0&&<button type="button" onClick={()=>{requestRef.current?.abort();requestRef.current=null;setBusy(false);setPendingAdult(null);setMessages([]);setPreviousTopic(undefined);}}>{t('ai.clear')}</button>}
    </div>
-   <div className="chat-thread" ref={threadRef} role="log" aria-live="polite" aria-label="Sadr 1.1">
+   <div className="chat-thread" ref={threadRef} role="log" aria-live="polite" aria-label="Muna 1.2">
      {messages.map(message=><div className="message-pair" key={message.id}>
        <div className="user-message">{message.q}</div>
        <div className="assistant-message">{message.state==='loading'
