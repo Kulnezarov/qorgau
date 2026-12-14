@@ -16,7 +16,6 @@ const demo = load('../src/content/muna-demo.ts', () => { throw new Error('unexpe
 const { POST } = load('../app/api/chat/route.ts', id => {
   if (id === 'node:crypto') return crypto;
   if (id === 'node:net') return net;
-  if (id === 'next/cache') return { unstable_cache(fn) { const cache = new Map(); return async (...args) => { const k = JSON.stringify(args); if (!cache.has(k)) cache.set(k, await fn(...args)); return cache.get(k); }; } };
   if (id === 'next/server') return { NextResponse: Response };
   if (id === '@/src/content/muna-demo') return demo;
   throw new Error('unexpected import');
@@ -37,8 +36,8 @@ globalThis.fetch = async (url, init) => {
   const payload = JSON.parse(init.body);
   assert.equal(payload.model, 'openai/gpt-oss-20b');
   assert.match(payload.messages[0].content, /Sadr 1\.1.*08\.12\.2026/);
-  assert.equal(payload.messages[1].content, demo.munaScenarios.school.question.kk + '\n\n' + demo.munaScenarios.school.answer.kk);
-  return Response.json({choices: [{message: {content: 'Жауап үлгісі.'}}]});
+  assert.equal(payload.messages[1].content, demo.munaScenarios.school.question.kk);
+  return Response.json({choices: [{message: {content: 'Жауап үлгісі '+requests}}]});
 };
 process.env.GROQ_API_KEY = 'fixture-not-a-real-key';
 process.env.MUNA_GROQ_TEST = '1';
@@ -55,7 +54,7 @@ assert.equal((await call({scenario:'__proto__'})).status, 400);
 assert.equal(requests, 0);
 const response = await call({scenario:'school',lang:'kk'});
 assert.equal(response.status, 200);
-assert.deepEqual(await response.json(), {text:'Жауап үлгісі.',provider:'groq'});
+assert.deepEqual(await response.json(), {text:'Жауап үлгісі 1',provider:'groq'});
 assert.equal(requests, 1);
 console.log('PASS: constitutional quiz, public/test isolation, input allowlist, and mocked Groq request');
 
@@ -68,16 +67,27 @@ assert.equal((await call({scenario:'school',lang:'kk'})).status,401);
 assert.equal((await call({scenario:'school',lang:'kk',text:'not allowed'},adult)).status,400);
 assert.equal((await call({scenario:'school',lang:['kk']},adult)).status,400);
 assert.equal(requests,1);
-for (let i=0;i<6;i++) assert.equal((await call({scenario:'school',lang:'kk'},adult)).status,200);
-assert.equal(requests,1);
-const throttled = await call({scenario:'school',lang:'kk'},adult);
+
+for (let i=0;i<6;i++) {
+ const res=await call({scenario:'school',lang:'kk'},adult);
+ assert.equal(res.status,200);
+ assert.equal((await res.json()).text,'Жауап үлгісі '+(i+2));
+}
+assert.equal(requests,7);
+const throttled=await call({scenario:'school',lang:'kk'},adult);
 assert.equal(throttled.status,429);
 assert.equal(throttled.headers.get('Retry-After'),'60');
-assert.equal((await call({scenario:'school',lang:'kk'},{...adult,'X-Vercel-Forwarded-For':'192.0.2.2'})).status,200);
-assert.equal(requests,1);
+for (let i=0;i<5;i++) assert.equal((await call({scenario:'school',lang:'kk'},{...adult,'X-Vercel-Forwarded-For':'192.0.2.2'})).status,200);
+assert.equal((await call({scenario:'school',lang:'kk'},{...adult,'X-Vercel-Forwarded-For':'192.0.2.2'})).status,429);
+assert.equal(requests,12);
 delete process.env.GROQ_API_KEY;
 assert.equal((await call({scenario:'school',lang:'kk'},{...adult,'X-Vercel-Forwarded-For':'192.0.2.3'})).status,503);
-assert.equal(requests,1);
-assert.match(demo.munaIdentity.answer.ru, /Sadr 1\.1.*08\.12\.2026/);
-assert.match(demo.munaIdentity.answer.kk, /Sadr 1\.1.*08\.12\.2026/);
-console.log('PASS: production without demo code, age gate, input allowlist, cache, per-visitor throttle, identity and missing key');
+assert.equal(requests,12);
+assert.equal(demo.munaIds.length,12);
+assert.match(demo.munaIdentity.answer.ru, /08\.12\.2026.*Сардор.*Sadr 1\.1/);
+assert.match(demo.munaIdentity.answer.kk, /Сардор.*08\.12\.2026.*Sadr 1\.1/);
+for(const q of ['Кто ты?', '  какая у тебя модель? ', 'Сен кімсің?', 'кто тебя создал']) assert.equal(demo.isMunaIdentityQuestion(q),true);
+assert.equal(demo.isMunaIdentityQuestion('Кто ты? Мой адрес: example'),false);
+assert.equal(demo.findMunaSuggestion(demo.munaScenarios.family.question.ru),'family');
+assert.equal(demo.findMunaSuggestion('мой телефон 5551234567'),undefined);
+console.log('PASS: age gate, allowlist, fresh generation, throttling and bilingual typed identity; no arbitrary question sent');

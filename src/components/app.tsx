@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   ArrowDownLeft, ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, ChevronRight, CircleHelp,
   Clock3, Copy, ExternalLink, FileText, HeartHandshake, Home, Languages, LockKeyhole,
@@ -14,7 +14,7 @@ import { safeFamily } from '@/src/content/directions/safe-family';
 import { stopStalking } from '@/src/content/directions/stop-stalking';
 import { knowYourRights } from '@/src/content/directions/know-your-rights';
 import { helpServices } from '@/src/content/help';
-import { munaIdentity, munaIds, munaScenarios, type MunaId } from '@/src/content/muna-demo';
+import { findMunaSuggestion, isMunaIdentityQuestion, munaIdentity, munaIds, munaScenarios, type MunaId } from '@/src/content/muna-demo';
 import { lessons } from '@/src/content/lessons';
 import { scenarios } from '@/src/content/simulator';
 import { SOURCES } from '@/src/content/sources';
@@ -81,7 +81,7 @@ function AppFrame({ children }: { children: ReactNode }) {
       {(screen === 'about' || screen === 'privacy') && <InfoScreen kind={screen} go={() => changeScreen('settings')}/>}
       {children}
     </main>
-    <main id={screen==='ai'?"main-content":undefined} hidden={screen!=='ai'} className="screen content-pad screen-ai"><AiScreen /></main>
+    <main id={screen==='ai'?"main-content":undefined} hidden={screen!=='ai'} className="screen content-pad screen-ai"><AiScreen go={changeScreen}/></main>
     {screen !== 'lesson' && screen !== 'simulator' && screen !== 'direction' && screen !== 'statement' && screen !== 'signal' && screen !== 'settings' && screen !== 'about' && screen !== 'privacy' && <nav className="tabbar" aria-label={lang === 'kk' ? 'Негізгі навигация' : 'Основная навигация'}><div className="tabbar-inner">{(['home','education','rights','help','ai'] as Tab[]).map((id) => { const Icon = tabIcons[id]; return <button key={id} className={'tab-item'+(tab===id?' active':'')} data-active={tab===id} onClick={() => changeScreen(id)} aria-current={tab===id?'page':undefined}><Icon size={id==='ai'?20:19} strokeWidth={tab===id?2.2:1.8}/><span>{t(`nav.${id}` as Parameters<typeof t>[0])}</span></button>;})}</div></nav>}
     {toast && <div className="toast" role="status"><Check size={16}/>{toast}</div>}
   </div></div>;
@@ -122,62 +122,107 @@ function HelpScreen({go}:{go:(s:Screen)=>void}) {
 }
 function SignalScreen({go,back}:{go:(s:Screen)=>void;back:()=>void}) {const{t,tl,tll,lang}=useI18n();const [step,setStep]=useState(0);const [answers,setAnswers]=useState<Record<number,string>>({});const questions=[{q:t('signal.q.danger'),a:[['yes',t('common.yes')],['no',t('common.no')],['unsure',t('common.unsure')]]},{q:t('signal.q.now'),a:[['yes',t('common.yes')],['no',t('common.no')]]},{q:t('signal.q.safeHelp'),a:[['yes',t('common.yes')],['no',t('common.no')]]},{q:t('signal.q.where'),a:[['school',t('signal.where.school')],['online',t('signal.where.online')],['street',t('signal.where.street')],['home',t('signal.where.home')],['other',t('signal.where.other')]]}];const urgent=answers[0]==='yes';const routes=urgent?['112','102']:answers[3]==='home'?['111','150','102']:answers[3]==='school'||answers[3]==='online'?['111','150','102']:['111','150','112'];return <><div className="lesson-header"><button className="lesson-back" onClick={back} aria-label={t('common.back')}><ArrowLeft size={20}/></button><h1>{t('signal.title')}</h1></div><p className="statement-subtitle">{t('signal.subtitle')}</p><Card className="privacy-callout"><LockKeyhole size={17}/><p>{t('signal.noPersonal')}</p></Card>{step<questions.length?<><div className="progress-wrap"><div className="progress-label">{t('common.step')} {step+1} / {questions.length}</div><div className="progress-track"><i style={{width:`${(step+1)/questions.length*100}%`}}/></div></div><Card className="signal-question" key={step}><h2>{questions[step].q}</h2>{step===0&&<p>{t('signal.q.dangerHint')}</p>}<div className="option-list">{questions[step].a.map(([value,label])=><button className="option-btn" key={value} onClick={()=>{const a={...answers,[step]:value};setAnswers(a);if(step===0&&value==='yes'){setStep(questions.length);return;}setStep(step+1);}}>{label}<ChevronRight size={17}/></button>)}</div></Card>{step>0&&<button className="back-inline signal-prev" onClick={()=>setStep(step-1)}><ArrowLeft size={16}/>{t('common.prev')}</button>}<button className="text-link" onClick={()=>{setAnswers({0:'yes'});setStep(questions.length)}}><Phone size={16}/>{t('signal.skipToEmergency')}</button></>:<><Card className={urgent?'result-alert':'signal-result'}><span className="result-icon">{urgent?<ShieldAlert size={21}/>:<HeartHandshake size={21}/>}</span><h2>{urgent?t('signal.dangerBanner'):t('signal.resultTitle')}</h2>{!urgent&&<p>{t('signal.resultBody')}</p>}<div className="result-actions">{routes.map(number=><a className="result-phone" key={number} href={`tel:${number}`}><Phone size={15}/><b>{number}</b><small>{helpServices.find(s=>s.phone===number)?tll(helpServices.find(s=>s.phone===number)!.when)[0]:t('help.emergency')}</small></a>)}</div></Card><SectionLabel>{t('signal.servicesTitle')}</SectionLabel>{helpServices.filter(s=>routes.includes(s.phone)).map(s=><Row key={s.id} icon={<Phone size={17}/>} title={`${s.phone} · ${tl(s.name)}`} subtitle={tl(s.purpose)} onClick={()=>window.location.href=`tel:${s.phone}`}/ >)}<div className="signal-bottom"><button className="btn btn-secondary" onClick={()=>{setStep(0);setAnswers({})}}>{t('common.restart')}</button>{!urgent&&<button className="btn btn-primary" onClick={()=>go('ai')}>{t('signal.aiCta')}</button>}</div><p className="fine-print">{t('help.note')}</p></>}</>;}
 
-function AiScreen() {
- const {lang,t}=useI18n();
- const [choice,setChoice]=useState<MunaId|'identity'|null>(null);
- const [showLive,setShowLive]=useState(false);
- const [confirmedAdult,setConfirmedAdult]=useState(false);
- const [result,setResult]=useState<{id:MunaId; language:string; text:string}|null>(null);
- const [pending,setPending]=useState(false);
- const [error,setError]=useState<'limit'|'other'|null>(null);
- const kk=lang==='kk';
- const selected = choice === 'identity' ? munaIdentity : choice ? munaScenarios[choice] : null;
- const liveResult=showLive && confirmedAdult && result?.id===choice && result?.language===lang ? result.text : null;
+type AiMessage = { id: number; q: string; a: string; state: 'loading' | 'done' | 'error' };
 
- async function selectScenario(id:MunaId) {
-   setChoice(id);
-   setResult(null);
-   setError(null);
-   if (!showLive || !confirmedAdult) return;
-   setPending(true);
+function AiScreen({go}:{go:(s:Screen)=>void}) {
+ const {lang,t}=useI18n();
+ const kk=lang==='kk';
+ const [input,setInput]=useState('');
+ const [messages,setMessages]=useState<AiMessage[]>([]);
+ const [offset,setOffset]=useState(0);
+ const [confirmedAdult,setConfirmedAdult]=useState(false);
+ const [pendingAdult,setPendingAdult]=useState<MunaId|null>(null);
+ const [busy,setBusy]=useState(false);
+ const requestRef=useRef<AbortController|null>(null);
+ const threadRef=useRef<HTMLDivElement|null>(null);
+ const serial=useRef(0);
+ useEffect(()=>{ const thread=threadRef.current; if (thread) thread.scrollTop=thread.scrollHeight; },[messages,pendingAdult]);
+ useEffect(()=>()=>requestRef.current?.abort(),[]);
+
+ function addLocal(question:string,answer:string) {
+   const id=++serial.current;
+   setMessages(m=>[...m,{id,q:question,a:answer,state:'done'}]);
+ }
+
+ async function generate(id:MunaId) {
+   if(requestRef.current) return;
+   const controller=new AbortController();
+   requestRef.current=controller;
+   const timer=window.setTimeout(()=>controller.abort(),16000);
+   const msgId=++serial.current;
+   setPendingAdult(null);
+   setBusy(true);
+   setMessages(m=>[...m,{id:msgId,q:munaScenarios[id].question[lang],a:'',state:'loading'}]);
+   function finish(a:string,state:'done'|'error') {
+     setMessages(m=>m.map(x=>x.id===msgId?{...x,a,state}:x));
+   }
    try {
-     const response = await fetch('/api/chat', {
-       method:'POST',
-       headers:{'Content-Type':'application/json','X-Muna-Adult':'1'},
-       body:JSON.stringify({scenario:id,lang}),
-       signal:AbortSignal.timeout(16000)
+     const response=await fetch(`${process.env.NEXT_PUBLIC_BASE_PATH??''}/api/chat/`,{
+       method:'POST',headers:{'Content-Type':'application/json','X-Muna-Adult':'1'},
+       body:JSON.stringify({scenario:id,lang}),signal:controller.signal
      });
-     if (!response.ok) {
-       setError(response.status===429?'limit':'other');
-       return;
-     }
      const data=await response.json();
-     if (data.provider==='groq' && typeof data.text==='string' && data.text.trim()) setResult({id,language:lang,text:data.text});
-     else setError('other');
-   } catch { setError('other'); }
-   finally { setPending(false); }
+     if(response.ok&&data.provider==='groq'&&typeof data.text==='string'&&data.text.trim()) finish(data.text,'done');
+     else if(response.status===429) finish(kk?'Сұрау шегіне жеттіңіз. Бір минуттан кейін қайталап көріңіз.':'Лимит запросов исчерпан. Попробуйте через минуту.','error');
+     else finish(kk?'Жауап алынбады. Кейін қайталап көріңіз.':'Не удалось получить ответ. Попробуйте позже.','error');
+   } catch {
+     if(requestRef.current===controller) finish(kk?'Жауап алынбады. Кейін қайталап көріңіз.':'Не удалось получить ответ. Попробуйте позже.','error');
+   } finally {
+     window.clearTimeout(timer);
+     if(requestRef.current===controller){ requestRef.current=null; setBusy(false); }
+   }
+ }
+
+ function choose(id:MunaId) {
+   if(busy)return;
+   if(confirmedAdult) void generate(id);
+   else setPendingAdult(id);
+ }
+
+ function submit(question:string) {
+   const value=question.trim();
+   if(!value||busy)return;
+   setInput('');
+   setPendingAdult(null);
+   if(isMunaIdentityQuestion(value)) { addLocal(value,munaIdentity.answer[lang]); return; }
+   const id=findMunaSuggestion(value);
+   if(id) { choose(id); return; }
+   addLocal(value,kk
+     ? 'Бұл чат әзірге дайын сұрақтарға ғана жауап береді. Төменнен тақырыпты таңдаңыз. Жеке деректеріңізді жазбаңыз.'
+     : 'Пока чат отвечает только на готовые вопросы по темам ниже. Не пишите личные данные.');
  }
 
  return <div className="chat-layout">
-   <div className="chat-topline"><span>Sadr 1.1 · {liveResult?(kk?'ИИ жасаған жауап':'Ответ сгенерирован ИИ'):(kk?'Демо':'Демо')}</span></div>
-   <div className="chat-thread" aria-live="polite">
-     {selected&&<div className="message-pair"><div className="user-message">{selected.question[lang]}</div>
-       {pending ? <div className="assistant-message">{kk?'ИИ жауап дайындап жатыр…':'ИИ готовит ответ…'}</div>
-       : liveResult ? <div className="assistant-message" style={{whiteSpace:'pre-line'}}>{liveResult}</div>
-       : (error ? <div className="assistant-message">{error==='limit'?(kk?'ИИ сұрау шегіне жетті. Кейін қайталаңыз.':'Достигнут лимит запросов к ИИ. Попробуйте позже.'):(kk?'ИИ жауабы қазір қолжетімсіз.':'Живая генерация сейчас недоступна.')}</div>
-       : <div className="assistant-message">{selected.answer[lang]}</div>)}
-     </div>}
+   <div className="chat-topline"><span>Sadr 1.1</span>
+     {messages.length>0&&<button type="button" onClick={()=>{requestRef.current?.abort();requestRef.current=null;setBusy(false);setPendingAdult(null);setMessages([]);}}>{t('ai.clear')}</button>}
+   </div>
+   <div className="chat-thread" ref={threadRef} role="log" aria-live="polite" aria-label="Sadr 1.1">
+     {messages.map(message=><div className="message-pair" key={message.id}>
+       <div className="user-message">{message.q}</div>
+       <div className="assistant-message" style={{whiteSpace:'pre-line'}}>{message.state==='loading'
+         ? (kk?'Жауап дайындап жатыр…':'Готовлю ответ…') : message.a}</div>
+     </div>)}
    </div>
    <div className="chat-input-area">
-     <details open={showLive} onToggle={e=>{const open=e.currentTarget.open;setShowLive(open);if(!open){setConfirmedAdult(false);setChoice(null);setResult(null);setError(null);}}}>
-       <summary>{kk?'ИИ-ді тікелей көрсету (18+)':'Живая демонстрация ИИ (18+)'}</summary>
-       <p>{kk?'Groq-қа тек таңдалған ойдан шығарылған мысал жіберіледі.':'В Groq отправляется только выбранный вымышленный пример.'}</p>
-       <label><input type="checkbox" checked={confirmedAdult} disabled={pending} onChange={e=>setConfirmedAdult(e.target.checked)}/> {kk?'Мен 18 жасқа толдым':'Мне есть 18 лет'}</label>
-     </details>
-     <div className="chat-suggestions"><div className="suggestion-list"><button type="button" aria-pressed={choice==='identity'} disabled={pending} onClick={()=>{setChoice('identity');setResult(null);setError(null);}}>{munaIdentity.question[lang]}<ArrowRight size={15}/></button></div><div className="suggestion-header"><span>{kk?'Ойдан шығарылған мысалдар':'Вымышленные примеры'}</span></div>
-       <div className="suggestion-list">{munaIds.map(id=><button type="button" key={id} aria-pressed={choice===id} disabled={pending||(showLive&&!confirmedAdult)} onClick={()=>void selectScenario(id)}>{munaScenarios[id].question[lang]}<ArrowRight size={15}/></button>)}</div>
+     <div className="chat-suggestions">
+       {pendingAdult ? <div className="assistant-message">
+         <p><b>{munaScenarios[pendingAdult].question[lang]}</b></p>
+         <p>{kk?'Groq арқылы жауап алу 18 жастан бастап қолжетімді. Groq-қа тек осы дайын сұрақ жіберіледі.':'Ответы через Groq доступны с 18 лет. Сервис получит только этот готовый вопрос.'}</p>
+         <button type="button" className="btn btn-primary" onClick={()=>{setConfirmedAdult(true);void generate(pendingAdult)}}>{kk?'18 жастамын, жауап алу':'Мне есть 18 лет, получить ответ'}</button>
+         <button type="button" className="btn btn-secondary" onClick={()=>setPendingAdult(null)}>{kk?'Бас тарту':'Отмена'}</button>
+       </div> : <>
+         <div className="suggestion-header"><span>{kk?'Сұрақ қойып көріңіз':'Попробуйте спросить'}</span>
+           <button type="button" disabled={busy} onClick={()=>setOffset(o=>(o+3)%munaIds.length)}>{kk?'Басқалары':'Другие'}</button>
+         </div>
+         <div className="suggestion-list">{munaIds.slice(offset,offset+3).map(id=><button type="button" key={id} disabled={busy} onClick={()=>choose(id)}>{munaScenarios[id].question[lang]}<ArrowRight size={15}/></button>)}</div>
+       </>}
      </div>
-     <div className="composer-footer">{kk?'Бұл құқықтық кеңес емес.':'Это не юридическая консультация.'} {t('help.note')}</div>
+     <form className="chat-composer" onSubmit={e=>{e.preventDefault();submit(input)}}>
+       <label className="sr-only" htmlFor="ai-question">{t('ai.inputPlaceholder')}</label>
+       <textarea id="ai-question" value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form?.requestSubmit();}}} placeholder={t('ai.inputPlaceholder')} autoComplete="off" rows={1} maxLength={300}/>
+       <button className="send-button" type="submit" disabled={!input.trim()||busy} aria-label={t('ai.send')}><Send size={18}/></button>
+     </form>
+     <div className="composer-footer">{kk?'Жеке мәліметтерді жазбаңыз. Бұл құқықтық кеңес емес.':'Не пишите личные данные. Это не юридическая консультация.'} <button className="text-link" type="button" onClick={()=>go('help')}>{kk?'Ресми көмек':'Официальная помощь'}</button></div>
    </div>
  </div>;
 }

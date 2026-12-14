@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
-import { unstable_cache } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { isMunaId, munaIdentity, munaScenarios, type MunaId } from '@/src/content/muna-demo';
 
@@ -13,7 +12,6 @@ let windowStart = 0;
 let providerCalls = 0;
 type Language = 'kk' | 'ru';
 type Reply = { text: string; provider: 'groq' };
-const inFlight = new Map<string, Promise<Reply>>();
 
 class ProviderError extends Error {
   constructor(readonly code: string, readonly status: number) { super(code); }
@@ -23,7 +21,7 @@ function limited() {
   return NextResponse.json({ error: 'rate_limit' }, { status: 429, headers: { ...headers, 'Retry-After': '60' } });
 }
 
-const generateDemo = unstable_cache(async (scenario: MunaId, lang: Language): Promise<Reply> => {
+async function generateDemo(scenario: MunaId, lang: Language): Promise<Reply> {
   if (++providerCalls > 12) throw new ProviderError('rate_limit', 429);
   const key = process.env.GROQ_API_KEY;
   if (!key) throw new ProviderError('missing_key', 503);
@@ -34,8 +32,8 @@ const generateDemo = unstable_cache(async (scenario: MunaId, lang: Language): Pr
     body: JSON.stringify({
       model: 'openai/gpt-oss-20b', reasoning_effort: 'low', max_completion_tokens: 550, temperature: 0.25,
       messages: [
-        { role: 'system', content: `You are Sadr 1.1, the QORGAU assistant created on 08.12.2026. For an identity question, use this exact reply: "${munaIdentity.answer[lang]}". This is the assistant's identity, not the underlying provider model. In a fictional demonstration, do not introduce yourself. Restate only the supplied example answer as 2 to 3 brief numbered steps in ${lang === 'kk' ? 'Kazakh' : 'Russian'}. Do not make legal claims or add a law, link, or contact.` },
-        { role: 'user', content: `${example.question[lang]}\n\n${example.answer[lang]}` }
+        { role: 'system', content: `You are Sadr 1.1, the QORGAU assistant created on 08.12.2026. For an identity question, use this exact reply: "${munaIdentity.answer[lang]}". This is the assistant's identity, not the underlying provider model. Answer the educational question freshly in 2 to 4 brief practical steps in ${lang === 'kk' ? 'Kazakh' : 'Russian'}. This is general safety information, not legal advice. Do not infer a user's personal situation. Do not add laws, links, phone numbers, or factual legal claims. Never request personal information. If danger is immediate, advise seeking local emergency help when safe. Use these guidance points, not as ready-made wording: ${example.scope}` },
+        { role: 'user', content: `${example.question[lang]}` }
       ]
     }),
     signal: AbortSignal.timeout(10000)
@@ -45,7 +43,7 @@ const generateDemo = unstable_cache(async (scenario: MunaId, lang: Language): Pr
   const result: unknown = data.choices?.[0]?.message?.content;
   if (typeof result !== 'string' || !result.trim()) throw new ProviderError('empty_response', 502);
   return { text: result, provider: 'groq' };
-}, ['qorgau-sadr-1.1-curated-v1'], { revalidate: 3600 });
+}
 
 export async function POST(request: Request) {
   const localTest = process.env.NODE_ENV === 'development' && process.env.MUNA_GROQ_TEST === '1';
@@ -74,14 +72,8 @@ export async function POST(request: Request) {
 
   if (!process.env.GROQ_API_KEY) return NextResponse.json({ error: 'missing_key' }, { status: 503, headers });
   const lang = 'lang' in body && body.lang === 'kk' ? 'kk' : 'ru';
-  const cacheKey = `${body.scenario}:${lang}`;
   try {
-    let work = inFlight.get(cacheKey);
-    if (!work) {
-      work = generateDemo(body.scenario, lang).finally(() => { inFlight.delete(cacheKey); });
-      inFlight.set(cacheKey, work);
-    }
-    return NextResponse.json(await work, { headers });
+    return NextResponse.json(await generateDemo(body.scenario, lang), { headers });
   } catch (error) {
     if (error instanceof ProviderError && error.status === 429) return limited();
     if (error instanceof ProviderError) return NextResponse.json({ error: error.code }, { status: error.status, headers });
