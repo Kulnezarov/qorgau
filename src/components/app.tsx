@@ -137,9 +137,16 @@ function AiScreen() {
  const [busy,setBusy]=useState(false);
  const requestRef=useRef<AbortController|null>(null);
  const threadRef=useRef<HTMLDivElement|null>(null);
+ const ageDialogRef=useRef<HTMLDialogElement|null>(null);
  const serial=useRef(0);
  useEffect(()=>{ const thread=threadRef.current; if (thread) thread.scrollTop=thread.scrollHeight; },[messages,pendingAdult]);
  useEffect(()=>()=>requestRef.current?.abort(),[]);
+ useEffect(()=>{
+   const dialog=ageDialogRef.current;
+   if(!dialog)return;
+   if(pendingAdult&&!dialog.open)dialog.showModal();
+   else if(!pendingAdult&&dialog.open)dialog.close();
+ },[pendingAdult]);
 
  function addLocal(question:string,answer:string) {
    const id=++serial.current;
@@ -213,18 +220,11 @@ function AiScreen() {
      </div>)}
    </div>
    <div className="chat-input-area">
-     {(pendingAdult||messages.length===0)&&<div className="chat-suggestions">
-       {pendingAdult ? <div className="assistant-message">
-         <p><b>{pendingAdult.question}</b></p>
-         <p>{kk?'Groq арқылы жауап алу 18 жастан бастап қолжетімді. Groq-қа тек сұрақтың тақырыбы жіберіледі, сіздің мәтініңіз жіберілмейді.':'Ответы через Groq доступны с 18 лет. В Groq уйдёт только общая формулировка по теме, не ваш текст.'}</p>
-         <button type="button" className="btn btn-primary" onClick={()=>{setConfirmedAdult(true);void generate(pendingAdult.turn,pendingAdult.question)}}>{kk?'18 жастамын, жауап алу':'Мне есть 18 лет, получить ответ'}</button>
-         <button type="button" className="btn btn-secondary" onClick={()=>setPendingAdult(null)}>{kk?'Бас тарту':'Отмена'}</button>
-       </div> : <>
+     {messages.length===0&&<div className="chat-suggestions">
          <div className="suggestion-header"><span>{kk?'Сұрақ қойып көріңіз':'Попробуйте спросить'}</span>
            <button type="button" disabled={busy} onClick={()=>setOffset(o=>(o+3)%munaIds.length)}>{kk?'Басқалары':'Другие'}</button>
          </div>
          <div className="suggestion-list">{munaIds.slice(offset,offset+3).map(id=><button type="button" key={id} disabled={busy} onClick={()=>choose({scenario:id},munaScenarios[id].question[lang])}>{munaScenarios[id].question[lang]}<ArrowRight size={15}/></button>)}</div>
-       </>}
      </div>}
      <form className="chat-composer" onSubmit={e=>{e.preventDefault();submit(input)}}>
        <label className="sr-only" htmlFor="ai-question">{t('ai.inputPlaceholder')}</label>
@@ -233,6 +233,19 @@ function AiScreen() {
      </form>
      <div className="composer-footer">{kk?'Жауапты жасанды интеллект береді. Ол адвокатты алмастырмайды.':'Отвечает искусственный интеллект, а не адвокат.'}</div>
    </div>
+   <dialog ref={ageDialogRef} className="chat-age-dialog" aria-labelledby="chat-age-title" aria-describedby="chat-age-copy"
+     onCancel={e=>{e.preventDefault();setPendingAdult(null);}}>
+     {pendingAdult&&<>
+       <div className="chat-age-badge" aria-hidden="true">18+</div>
+       <h2 id="chat-age-title">{kk?'Жасыңызды растаңыз':'Подтвердите возраст'}</h2>
+       <p id="chat-age-copy">{kk?'ЖИ жауаптарын алу үшін жасыңыз 18-ден кем болмауы керек. Осы бетте бір рет растау жеткілікті.':'Ответы ИИ доступны с 18 лет. Пока страница открыта, достаточно подтвердить возраст один раз.'}</p>
+       <div className="chat-age-actions">
+         <button type="button" className="btn btn-secondary" autoFocus onClick={()=>setPendingAdult(null)}>{kk?'Қазір емес':'Не сейчас'}</button>
+         <button type="button" className="btn btn-primary" onClick={()=>{setConfirmedAdult(true);void generate(pendingAdult.turn,pendingAdult.question)}}>{kk?'Мен 18 жасқа толдым':'Мне есть 18 лет'}</button>
+       </div>
+       <p className="chat-age-note">{kk?'Жеке мәтініңіз сыртқы сервиске жіберілмейді.':'Ваш текст не передаётся внешнему сервису.'}</p>
+     </>}
+   </dialog>
  </div>;
 }
 

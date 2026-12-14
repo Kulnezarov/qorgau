@@ -1210,3 +1210,46 @@ html.language-transition .screen { animation:languageFade 240ms ease-out both; }
 .assistant-markdown li p { margin:3px 0; }
 .assistant-markdown li+li { margin-top:5px; }
 .screen[hidden] { display:none; }
+
+/* First live AI request: native top-layer dialog blocks chat and dock behind it. */
+.chat-age-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(400px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: clamp(20px, 5vw, 30px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  background: var(--raised);
+  color: var(--ink);
+  text-align: center;
+  box-shadow: 0 20px 70px rgb(0 0 0 / .32);
+}
+.chat-age-dialog::backdrop {
+  background: rgb(10 12 16 / .69);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+.chat-age-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 54px;
+  height: 46px;
+  padding: 0 12px;
+  border-radius: 15px;
+  background: var(--fill);
+  font-size: 18px;
+  font-weight: 800;
+}
+.chat-age-dialog h2 { margin: 13px 0 8px; font-size: clamp(20px, 5vw, 26px); }
+.chat-age-dialog p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.chat-age-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px; }
+.chat-age-actions .btn { min-height: 46px; justify-content: center; padding: 9px 10px; white-space: normal; }
+.chat-age-dialog .chat-age-note { margin-top: 12px; font-size: 12px; }
+@media (max-width: 340px) {
+  .chat-age-actions { grid-template-columns: 1fr; }
+  .chat-age-actions .btn-primary { grid-row: 1; }
+}
